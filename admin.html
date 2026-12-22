@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>strangersbd admin</title>
+<style>
+body{font-family:system-ui,'Hind Siliguri',sans-serif;background:#151829;color:#ecebf6;margin:0;padding:20px;max-width:760px;margin:auto}
+h2{margin:24px 0 8px}
+.c{background:#1f2340;border:1px solid #2f3560;border-radius:12px;padding:12px;margin:8px 0}
+button,input{font:inherit;border-radius:10px;border:1px solid #2f3560;background:#2a2f55;color:#ecebf6;padding:8px 12px}
+button{cursor:pointer}.ok{background:#1d9a6c;border-color:#1d9a6c}.bad{background:#c93a52;border-color:#c93a52}
+.m{color:#9a9dc0;font-size:14px}
+</style>
+</head>
+<body>
+<h1>strangersbd admin</h1>
+<div id="login"><input id="pw" type="password" placeholder="Admin password"> <button id="go">Login</button></div>
+<div id="app" hidden>
+  <p class="m" id="stats"></p>
+  <h2>Appeals</h2><div id="appeals"></div>
+  <h2>Banned users</h2><div id="banned"></div>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+let pw = sessionStorage.pw || '';
+async function api(path, opt = {}) {
+  const r = await fetch(path, { ...opt, headers: { 'x-admin': pw, 'Content-Type': 'application/json' } });
+  if (!r.ok) throw new Error('auth'); return r.json();
+}
+async function load() {
+  try {
+    const d = await api('/api/admin/data');
+    sessionStorage.pw = pw; $('#login').hidden = true; $('#app').hidden = false;
+    $('#stats').textContent = `Total users: ${d.totalUsers} | Online now: ${d.onlineNow}`;
+    $('#appeals').innerHTML = d.appeals.length ? '' : '<p class="m">No open appeals.</p>';
+    d.appeals.forEach(a => {
+      const c = document.createElement('div'); c.className = 'c';
+      c.innerHTML = `<b></b> <span class="m">${new Date(a.time).toLocaleString()}</span><p></p>`;
+      c.querySelector('b').textContent = a.name; c.querySelector('p').textContent = a.text;
+      c.append(btn('Unban', 'ok', () => act(a.pid, 'unban', a.id)), ' ', btn('Keep banned (permanent)', 'bad', () => act(a.pid, 'perm', a.id)));
+      $('#appeals').appendChild(c);
+    });
+    $('#banned').innerHTML = d.bannedUsers.length ? '' : '<p class="m">Nobody banned.</p>';
+    d.bannedUsers.forEach(u => {
+      const c = document.createElement('div'); c.className = 'c';
+      c.innerHTML = '<b></b> <span class="m"></span> ';
+      c.querySelector('b').textContent = u.name;
+      c.querySelector('.m').textContent = u.perm ? 'permanent' : 'until ' + new Date(u.until).toLocaleTimeString();
+      c.append(btn('Unban', 'ok', () => act(u.pid, 'unban')), ' ');
+      if (!u.perm) c.append(btn('Make permanent', 'bad', () => act(u.pid, 'perm')));
+      $('#banned').appendChild(c);
+    });
+  } catch (e) { $('#login').hidden = false; $('#app').hidden = true; }
+}
+function btn(t, cls, fn) { const b = document.createElement('button'); b.textContent = t; b.className = cls; b.onclick = fn; return b; }
+async function act(pid, action, appealId) { await api('/api/admin/action', { method: 'POST', body: JSON.stringify({ pid, action, appealId }) }); load(); }
+$('#go').onclick = () => { pw = $('#pw').value; load(); };
+if (pw) load();
+</script>
+</body>
+</html>
